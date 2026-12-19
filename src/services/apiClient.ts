@@ -8,7 +8,7 @@ export const resolveApiBaseUrl = (): string => {
     envUrl ||
     (import.meta.env.PROD
       ? "https://memento3d-backend.onrender.com"
-      : "https://lively-diffusion-duvet.ngrok-free.dev http://localhost:8080");
+      : "https://lively-diffusion-duvet.ngrok-free.dev");
 
   const cleanUrl = rawUrl.replace(/\/+$/, "");
 
