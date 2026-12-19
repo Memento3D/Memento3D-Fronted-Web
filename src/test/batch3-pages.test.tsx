@@ -15,14 +15,14 @@ import { AdminSystemHealthPage } from '../features/admin/pages/AdminSystemHealth
 
 const api = vi.hoisted(() => ({
   orders: vi.fn(), order: vi.fn(), materials: vi.fn(), user: vi.fn(), receipts: vi.fn(),
-  jobs: vi.fn(), printers: vi.fn(), models: vi.fn(), health: vi.fn(),
+  jobs: vi.fn(), printers: vi.fn(), models: vi.fn(), health: vi.fn(), payments: vi.fn(),
 }));
 vi.mock('../features/orders/api/orderApi', () => ({ orderApi: {
   list: api.orders, getById: api.order,
   getStatusCounts: async () => ({}), getManagerStatusCounts: async () => ({}),
 } }));
 vi.mock('../features/orders/api/paymentApi', () => ({ paymentApi: {
-  list: async () => [], getOrderPayments: async () => [],
+  list: api.payments, getOrderPayments: async () => [],
 } }));
 vi.mock('../features/printjob/api/printJobApi', () => ({ printJobApi: { list: async () => ({ content: [] }) } }));
 vi.mock('../features/material/api/materialApi', () => ({ materialApi: { list: api.materials } }));
@@ -95,6 +95,7 @@ beforeEach(() => {
   api.orders.mockResolvedValue({ orders: [], total: 0 }); api.order.mockResolvedValue(order);
   api.materials.mockResolvedValue(page([])); api.receipts.mockResolvedValue(page([]));
   api.jobs.mockResolvedValue([]); api.printers.mockResolvedValue([]);
+  api.payments.mockResolvedValue([]);
 });
 afterEach(async () => {
   await mounted?.close(); mounted = undefined;
@@ -218,6 +219,41 @@ describe('manager order actions', () => {
 
     await until(() => expect(mounted!.host.textContent).toContain('Chờ khách hàng hoàn tất thanh toán'));
     expect(mounted!.host.textContent).not.toContain('Đưa vào xếp lịch sản xuất');
+  });
+
+  it('lets a cash-on-delivery order with an open cash payment be confirmed before the cash is collected', async () => {
+    api.order.mockResolvedValue({ ...order, status: 'PENDING', paymentStatus: 'PENDING', paymentMethod: 'CASH' });
+    api.payments.mockResolvedValue([
+      { paymentId: 'pay-1', orderId: 'order-1', paymentMethod: 'CASH', status: 'PENDING', amount: 120000 },
+    ]);
+    mounted = await mountPage(<ManagerOrderDetailPage />);
+
+    await until(() => expect(mounted!.host.textContent).toContain('Xác nhận đơn hàng'));
+    expect(mounted!.host.textContent).not.toContain('Chờ khách hàng hoàn tất thanh toán');
+  });
+
+  it('does not let an unpaid cash-on-delivery order be marked delivered', async () => {
+    api.order.mockResolvedValue({ ...order, status: 'SHIPPED', paymentStatus: 'PENDING', paymentMethod: 'CASH' });
+    api.payments.mockResolvedValue([
+      { paymentId: 'pay-1', orderId: 'order-1', paymentMethod: 'CASH', status: 'PENDING', amount: 120000 },
+    ]);
+    mounted = await mountPage(<ManagerOrderDetailPage />);
+
+    await until(() => expect(mounted!.host.textContent).toContain('xác nhận đã thu tiền mặt trước khi đánh dấu đã giao'));
+    expect(mounted!.host.textContent).not.toContain('Xác nhận đã giao hàng');
+    expect(mounted!.host.textContent).toContain('Xác nhận đã thu tiền mặt');
+  });
+
+  it('explains a cash-on-delivery order whose cash payment is no longer open', async () => {
+    api.order.mockResolvedValue({ ...order, status: 'PENDING', paymentStatus: 'PENDING', paymentMethod: 'CASH' });
+    api.payments.mockResolvedValue([
+      { paymentId: 'pay-1', orderId: 'order-1', paymentMethod: 'CASH', status: 'CANCELLED', amount: 120000 },
+    ]);
+    mounted = await mountPage(<ManagerOrderDetailPage />);
+
+    await until(() => expect(mounted!.host.textContent).toContain('không còn hiệu lực'));
+    expect(mounted!.host.textContent).not.toContain('Xác nhận đơn hàng');
+    expect(mounted!.host.textContent).not.toContain('Xác nhận đã thu tiền mặt');
   });
 
   it('offers print-job creation as the main action after payment and production intake', async () => {

@@ -7,6 +7,7 @@ import {
   StarFilled,
   EyeOutlined,
   CheckOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import type { Product } from '../types/product.types';
@@ -68,6 +69,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     e.stopPropagation();
     if (!isCustomerRole(user?.role)) {
       navigate(getCustomerEntryRoute(user?.role, `/products/${product.slug || product.id}`));
+      return;
+    }
+    if (product.requiresPersonalModel) {
+      navigate('/create-keepsake');
       return;
     }
     if (onAddToCart) {
@@ -237,9 +242,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             loading={isAdding}
             disabled={product.availability === 'OUT_OF_STOCK'}
             onClick={handleAddToCartClick}
-            icon={justAdded ? <CheckOutlined /> : <ShoppingCartOutlined />}
+            icon={justAdded ? <CheckOutlined /> : product.requiresPersonalModel ? <ThunderboltOutlined /> : <ShoppingCartOutlined />}
           >
-            {justAdded ? 'Đã thêm' : 'Thêm vào giỏ'}
+            {justAdded ? 'Đã thêm' : product.requiresPersonalModel ? 'Tạo mô hình để đặt' : 'Thêm vào giỏ'}
           </Button>
         </div>
       </div>
