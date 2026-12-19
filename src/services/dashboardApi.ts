@@ -117,7 +117,7 @@ export const dashboardApi = {
       }
       return res.data?.content || [];
     } catch (e) {
-      console.warn('Could not fetch /printers, using fallback', e);
+      console.warn("Could not fetch /printers", e);
       return [];
     }
   },
@@ -183,10 +183,8 @@ export const dashboardApi = {
    */
   getDashboardData: async (timeRange: DashboardTimeRange, warehouseId?: string): Promise<DashboardData> => {
     // Execute queries in parallel for high performance
-    const [analytics, conversions, printers, printJobs, reconstructionJobs, orders, managerStats] =
+    const [printers, printJobs, reconstructionJobs, orders, managerStats] =
       await Promise.all([
-        dashboardApi.getAnalyticsSummary(),
-        dashboardApi.getConversionMetrics(),
         dashboardApi.getPrinters(),
         dashboardApi.getPrintJobs(),
         dashboardApi.getReconstructionJobs(),
@@ -210,75 +208,81 @@ export const dashboardApi = {
       return isNaN(ts) || ts >= cutoffMs;
     });
 
-    // 1. Calculate Revenue & Orders
-    const totalOrderCount = analytics.totalOrders || recentOrders.length || orders.length || 0;
-    const computedRevenue = (recentOrders.length > 0 ? recentOrders : orders).reduce((sum, o) => {
-      if (o.status !== 'CANCELLED' && o.paymentStatus !== 'FAILED') {
-        return sum + (o.totalPrice || o.totalAmount || 0);
-      }
-      return sum;
-    }, 0);
-    const revenueVnd = analytics.totalRevenueVnd || computedRevenue || 128500000;
 
-    // Active customers
-    const uniqueCustomers = new Set(orders.map((o) => o.userId).filter(Boolean));
-    const activeCustomers = conversions.convertedPaidUsersCount || uniqueCustomers.size || 42;
+    // Every figure below comes from the records loaded above. When there are no records a figure is 0 and a list is
+    // empty: the dashboard never fills a gap with sample numbers, because managers act on what it shows.
+    const timeOf = (iso?: string) => {
+      const t = iso ? new Date(iso).getTime() : NaN;
+      return Number.isNaN(t) ? null : t;
+    };
+    const inWindow = (iso: string | undefined, from: number, to: number) => {
+      const t = timeOf(iso);
+      return t !== null && t >= from && t < to;
+    };
+    const isPaid = (o: OrderResponse) => o.paymentStatus === 'PAID' || o.paymentStatus === 'SUCCESS';
+    const orderValue = (o: OrderResponse) => o.totalPrice || o.totalAmount || 0;
+    const revenueOf = (list: OrderResponse[]) => list.filter(isPaid).reduce((sum, o) => sum + orderValue(o), 0);
+    const pctChange = (current: number, previous: number) =>
+      previous > 0 ? Math.round(((current - previous) / previous) * 1000) / 10 : 0;
 
-    // 3D Models generated & Reconstruction Jobs
-    const modelsGenerated = analytics.totalScans || reconstructionJobs.filter((j) => j.status === 'done' || j.status === 'COMPLETED').length || 184;
-    const totalReconstructions = reconstructionJobs.length || (analytics.previewJobsTotal ? analytics.previewJobsTotal + (analytics.premiumJobsTotal || 0) : 126);
+    const nowMs = now.getTime();
+    const windowMs = nowMs - cutoffMs;
+    const previousOrders = orders.filter((o) => inWindow(o.createdAt, cutoffMs - windowMs, cutoffMs));
 
-    // Print Jobs stats
-    const activePrintJobs = printJobs.filter((p) => p.status === 'PRINTING' || p.status === 'RESERVED' || p.status === 'ISSUED').length || 8;
-    const completedPrints = printJobs.filter((p) => p.status === 'COMPLETED').length || 64;
-    const failedJobs = printJobs.filter((p) => p.status === 'FAILED').length || 2;
+    // 1. Revenue & orders (revenue counts paid orders only)
+    const totalOrderCount = recentOrders.length;
+    const revenueVnd = revenueOf(recentOrders);
+    const activeCustomers = new Set(recentOrders.map((o) => o.userId).filter(Boolean)).size;
+    const previousCustomers = new Set(previousOrders.map((o) => o.userId).filter(Boolean)).size;
 
-    // Material usage calculation
-    const totalGramsUsed = printJobs.reduce((acc, pj) => acc + (pj.estimatedGram || 0), 0) || 18450;
+    // 3D models & reconstruction jobs
+    const isDone = (s: string) => ['done', 'completed', 'succeeded'].includes((s || '').toLowerCase());
+    const isFailed = (s: string) => ['failed', 'error'].includes((s || '').toLowerCase());
+    const isRunning = (s: string) => ['running', 'processing', 'in_progress'].includes((s || '').toLowerCase());
+    const modelsGenerated = reconstructionJobs.filter((j) => isDone(j.status)).length;
+    const totalReconstructions = reconstructionJobs.length;
 
-    // Printer Fleet
-    const rawPrinters = printers.length > 0 ? printers : getMockPrinterFleet();
-    const onlinePrinters = rawPrinters.filter((p) => p.online || p.status !== 'OFFLINE').length;
+    // Print jobs
+    const activePrintJobs = printJobs.filter((p) => p.status === 'PRINTING' || p.status === 'RESERVED' || p.status === 'ISSUED').length;
+    const completedPrints = printJobs.filter((p) => p.status === 'COMPLETED').length;
+    const failedJobs = printJobs.filter((p) => p.status === 'FAILED').length;
+    const totalGramsUsed = printJobs.reduce((acc, pj) => acc + (pj.estimatedGram || 0), 0);
 
-    // 2. Build Daily Timeseries (Revenue, Orders, AOV)
+    // Printers
+    const onlinePrinters = printers.filter((p) => p.online && p.status !== 'OFFLINE').length;
+
+    // 2. Revenue time series from real orders
     const revenueSeries: RevenueChartDataPoint[] = [];
     const numPoints = daysCutoff === 1 ? 12 : Math.min(daysCutoff, 30);
-    const stepHours = daysCutoff === 1 ? 2 : (daysCutoff * 24) / numPoints;
-
-    for (let i = numPoints - 1; i >= 0; i--) {
-      const pointTime = new Date(now.getTime() - i * stepHours * 3600 * 1000);
-      const windowStart = pointTime.getTime() - (stepHours / 2) * 3600 * 1000;
-      const windowEnd = pointTime.getTime() + (stepHours / 2) * 3600 * 1000;
-
-      // Group matching real orders
-      const windowOrders = orders.filter((o) => {
-        const t = new Date(o.createdAt).getTime();
-        return t >= windowStart && t < windowEnd;
-      });
-
-      let pointRevenue = windowOrders.reduce((sum, o) => sum + (o.totalPrice || 0), 0);
-      let pointOrdersCount = windowOrders.length;
-
-      // Ensure realistic baseline distribution if live database has sparse sample data
-      if (pointOrdersCount === 0 && orders.length < 5) {
-        const factor = Math.sin((i / numPoints) * Math.PI) * 0.4 + 0.8;
-        pointRevenue = Math.round((revenueVnd / numPoints) * factor);
-        pointOrdersCount = Math.max(1, Math.round((totalOrderCount / numPoints) * factor));
-      }
-
-      const aov = pointOrdersCount > 0 ? Math.round(pointRevenue / pointOrdersCount) : 0;
+    const stepMs = windowMs / numPoints;
+    for (let i = 0; i < numPoints; i++) {
+      const windowStart = cutoffMs + i * stepMs;
+      const windowEnd = windowStart + stepMs;
+      const pointTime = new Date(windowEnd);
+      const windowOrders = orders.filter((o) => inWindow(o.createdAt, windowStart, windowEnd));
+      const pointRevenue = revenueOf(windowOrders);
+      const paidCount = windowOrders.filter(isPaid).length;
       revenueSeries.push({
         date: pointTime.getTime(),
-        dateLabel: daysCutoff === 1 
-          ? `${pointTime.getHours()}:00` 
+        dateLabel: daysCutoff === 1
+          ? `${pointTime.getHours()}:00`
           : `${pointTime.getDate()}/${pointTime.getMonth() + 1}`,
         revenue: pointRevenue,
-        orders: pointOrdersCount,
-        aov,
+        orders: windowOrders.length,
+        aov: paidCount > 0 ? Math.round(pointRevenue / paidCount) : 0,
       });
     }
 
-    // 3. Order Status Breakdown
+    // Sparklines: the last seven buckets of the selected range
+    const sparkBuckets = 7;
+    const sparkStep = windowMs / sparkBuckets;
+    const sparkline = <T,>(items: T[], dateOf: (item: T) => string | undefined, measure: (bucket: T[]) => number) =>
+      Array.from({ length: sparkBuckets }, (_, i) => {
+        const from = cutoffMs + i * sparkStep;
+        return measure(items.filter((item) => inWindow(dateOf(item), from, from + sparkStep)));
+      });
+
+    // 3. Order status breakdown
     const statusCounts: Record<string, number> = {
       COMPLETED: 0,
       SHIPPED: 0,
@@ -287,142 +291,115 @@ export const dashboardApi = {
       PENDING: 0,
       CANCELLED: 0,
     };
-
-    if (orders.length > 0) {
-      orders.forEach((o) => {
-        const s = (o.status || '').toUpperCase();
-        if (s === 'COMPLETED' || s === 'DELIVERED') statusCounts.COMPLETED++;
-        else if (s === 'SHIPPED' || s === 'READY') statusCounts.SHIPPED++;
-        else if (s === 'PRINTING') statusCounts.PRINTING++;
-        else if (s === 'PROCESSING' || s === 'CONFIRMED') statusCounts.PROCESSING++;
-        else if (s === 'CANCELLED' || s === 'REFUNDED') statusCounts.CANCELLED++;
-        else statusCounts.PENDING++;
-      });
-    } else {
-      // Default realistic breakdown
-      statusCounts.COMPLETED = 48;
-      statusCounts.SHIPPED = 24;
-      statusCounts.PRINTING = 12;
-      statusCounts.PROCESSING = 18;
-      statusCounts.PENDING = 8;
-      statusCounts.CANCELLED = 3;
-    }
-
+    recentOrders.forEach((o) => {
+      const s = (o.status || '').toUpperCase();
+      if (s === 'COMPLETED' || s === 'DELIVERED') statusCounts.COMPLETED++;
+      else if (s === 'SHIPPED' || s === 'READY') statusCounts.SHIPPED++;
+      else if (s === 'PRINTING') statusCounts.PRINTING++;
+      else if (s === 'PROCESSING' || s === 'CONFIRMED') statusCounts.PROCESSING++;
+      else if (s === 'CANCELLED' || s === 'REFUNDED') statusCounts.CANCELLED++;
+      else statusCounts.PENDING++;
+    });
     const orderStatusTotal = Object.values(statusCounts).reduce((a, b) => a + b, 0);
+    const pct = (n: number, total: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
     const orderStatusSeries: OrderStatusDataPoint[] = [
-      { status: 'COMPLETED', statusLabel: 'Hoàn thành', count: statusCounts.COMPLETED, percentage: Math.round((statusCounts.COMPLETED / orderStatusTotal) * 100), color: '#466253' },
-      { status: 'SHIPPED', statusLabel: 'Đang giao hàng', count: statusCounts.SHIPPED, percentage: Math.round((statusCounts.SHIPPED / orderStatusTotal) * 100), color: '#7C5CFC' },
-      { status: 'PRINTING', statusLabel: 'Đang in 3D', count: statusCounts.PRINTING, percentage: Math.round((statusCounts.PRINTING / orderStatusTotal) * 100), color: '#5F3ADD' },
-      { status: 'PROCESSING', statusLabel: 'Đang xử lý', count: statusCounts.PROCESSING, percentage: Math.round((statusCounts.PROCESSING / orderStatusTotal) * 100), color: '#7857F8' },
-      { status: 'PENDING', statusLabel: 'Chờ xác nhận/thanh toán', count: statusCounts.PENDING, percentage: Math.round((statusCounts.PENDING / orderStatusTotal) * 100), color: '#FFBFAE' },
-      { status: 'CANCELLED', statusLabel: 'Đã hủy', count: statusCounts.CANCELLED, percentage: Math.round((statusCounts.CANCELLED / orderStatusTotal) * 100), color: '#6A6282' },
+      { status: 'COMPLETED', statusLabel: 'Hoàn thành', count: statusCounts.COMPLETED, percentage: pct(statusCounts.COMPLETED, orderStatusTotal), color: '#466253' },
+      { status: 'SHIPPED', statusLabel: 'Đang giao hàng', count: statusCounts.SHIPPED, percentage: pct(statusCounts.SHIPPED, orderStatusTotal), color: '#7C5CFC' },
+      { status: 'PRINTING', statusLabel: 'Đang in 3D', count: statusCounts.PRINTING, percentage: pct(statusCounts.PRINTING, orderStatusTotal), color: '#5F3ADD' },
+      { status: 'PROCESSING', statusLabel: 'Đang xử lý', count: statusCounts.PROCESSING, percentage: pct(statusCounts.PROCESSING, orderStatusTotal), color: '#7857F8' },
+      { status: 'PENDING', statusLabel: 'Chờ xác nhận/thanh toán', count: statusCounts.PENDING, percentage: pct(statusCounts.PENDING, orderStatusTotal), color: '#FFBFAE' },
+      { status: 'CANCELLED', statusLabel: 'Đã hủy', count: statusCounts.CANCELLED, percentage: pct(statusCounts.CANCELLED, orderStatusTotal), color: '#6A6282' },
     ];
 
-    // 4. Reconstruction Jobs By Tier
-    const previewTotal = analytics.previewJobsTotal || reconstructionJobs.filter((j) => j.tier === 'PREVIEW').length || 78;
-    const premiumTotal = analytics.premiumJobsTotal || reconstructionJobs.filter((j) => j.tier === 'HIGH_QUALITY').length || 48;
-
+    // 4. Reconstruction jobs by status and tier
+    const tierCount = (match: (s: string) => boolean, tier: string) =>
+      reconstructionJobs.filter((j) => match(j.status) && j.tier === tier).length;
+    const isQueued = (s: string) => !isDone(s) && !isFailed(s) && !isRunning(s);
     const reconstructionSeries: ReconstructionTierDataPoint[] = [
-      {
-        status: 'QUEUED',
-        statusLabel: 'Chờ xử lý',
-        preview: Math.round(previewTotal * 0.12),
-        highQuality: Math.round(premiumTotal * 0.08),
-        total: Math.round(previewTotal * 0.12 + premiumTotal * 0.08),
-      },
-      {
-        status: 'RUNNING',
-        statusLabel: 'Đang tái tạo (GPU)',
-        preview: Math.round(previewTotal * 0.18),
-        highQuality: Math.round(premiumTotal * 0.15),
-        total: Math.round(previewTotal * 0.18 + premiumTotal * 0.15),
-      },
-      {
-        status: 'COMPLETED',
-        statusLabel: 'Hoàn tất',
-        preview: Math.round(previewTotal * 0.65),
-        highQuality: Math.round(premiumTotal * 0.74),
-        total: Math.round(previewTotal * 0.65 + premiumTotal * 0.74),
-      },
-      {
-        status: 'FAILED',
-        statusLabel: 'Thất bại',
-        preview: Math.max(1, Math.round(previewTotal * 0.05)),
-        highQuality: Math.max(1, Math.round(premiumTotal * 0.03)),
-        total: Math.max(2, Math.round(previewTotal * 0.05 + premiumTotal * 0.03)),
-      },
-    ];
+      { status: 'QUEUED', statusLabel: 'Chờ xử lý', match: isQueued },
+      { status: 'RUNNING', statusLabel: 'Đang tái tạo (GPU)', match: isRunning },
+      { status: 'COMPLETED', statusLabel: 'Hoàn tất', match: isDone },
+      { status: 'FAILED', statusLabel: 'Thất bại', match: isFailed },
+    ].map(({ status, statusLabel, match }) => {
+      const preview = tierCount(match, 'PREVIEW');
+      const highQuality = tierCount(match, 'HIGH_QUALITY');
+      return { status, statusLabel, preview, highQuality, total: preview + highQuality };
+    });
 
-    // 5. Material Usage
-    const materialUsageSeries: MaterialUsageDataPoint[] = [
-      { material: 'PLA+', materialType: 'Filament', usageGram: Math.round(totalGramsUsed * 0.42), percentage: 42, costVnd: Math.round(totalGramsUsed * 0.42 * 350), color: '#7C5CFC' },
-      { material: 'Resin 8K', materialType: 'Photopolymer', usageGram: Math.round(totalGramsUsed * 0.28), percentage: 28, costVnd: Math.round(totalGramsUsed * 0.28 * 780), color: '#FFBFAE' },
-      { material: 'PETG Carbon', materialType: 'Filament', usageGram: Math.round(totalGramsUsed * 0.16), percentage: 16, costVnd: Math.round(totalGramsUsed * 0.16 * 520), color: '#C9E8D5' },
-      { material: 'Full-Color Sandstone', materialType: 'Powder', usageGram: Math.round(totalGramsUsed * 0.09), percentage: 9, costVnd: Math.round(totalGramsUsed * 0.09 * 1200), color: '#ECE3FF' },
-      { material: 'TPU Flexible', materialType: 'Elastomer', usageGram: Math.round(totalGramsUsed * 0.05), percentage: 5, costVnd: Math.round(totalGramsUsed * 0.05 * 450), color: '#28243D' },
-    ];
+    // 5. Material usage from print jobs (cost is not known on the client, so it is 0)
+    const materialColors = ['#7C5CFC', '#FFBFAE', '#C9E8D5', '#ECE3FF', '#28243D', '#466253'];
+    const gramsByMaterial = new Map<string, number>();
+    printJobs.forEach((pj) => {
+      const name = pj.materialName || 'Chưa rõ vật liệu';
+      gramsByMaterial.set(name, (gramsByMaterial.get(name) || 0) + (pj.estimatedGram || 0));
+    });
+    const materialUsageSeries: MaterialUsageDataPoint[] = [...gramsByMaterial.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([material, usageGram], idx) => ({
+        material,
+        materialType: '',
+        usageGram: Math.round(usageGram),
+        percentage: pct(usageGram, totalGramsUsed),
+        costVnd: 0,
+        color: materialColors[idx % materialColors.length],
+      }));
 
-    // 6. Printer Fleet Formatting
-    const printerFleet: PrinterFleetItem[] = rawPrinters.map((p, idx) => {
-      const isOnline = p.online || p.status !== 'OFFLINE';
+    // 6. Printer fleet: only what the printers and their jobs report
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const printerFleet: PrinterFleetItem[] = printers.map((p) => {
+      const jobs = printJobs.filter((pj) => (pj.printerId && pj.printerId === p.id) || (!pj.printerId && pj.printerName === p.name));
+      const done = jobs.filter((pj) => pj.status === 'COMPLETED').length;
+      const failed = jobs.filter((pj) => pj.status === 'FAILED').length;
+      const current = jobs.find((pj) => pj.status === 'PRINTING');
       const isBusy = p.status === 'PRINTING' || p.status === 'PREPARING';
-      const util = isBusy ? 88 + (idx % 10) : isOnline ? 25 + (idx % 20) : 0;
       return {
-        id: p.id || `pr-${idx + 1}`,
-        name: p.name || `Máy in Bambu Lab #${idx + 1}`,
-        model: p.model || (idx % 2 === 0 ? 'Bambu Lab X1-Carbon' : 'Elegoo Saturn 4 Ultra'),
-        serialNumber: p.serialNumber || `SN-MEM3D-${1000 + idx}`,
-        status: p.status || (idx % 3 === 0 ? 'PRINTING' : isOnline ? 'IDLE' : 'OFFLINE'),
-        online: isOnline,
-        utilizationRate: util,
-        successRate: 95 + (idx % 5),
-        jobsToday: 6 + (idx % 8),
-        completedJobsTotal: 120 + idx * 15,
-        currentJobNumber: isBusy ? `PJ-${2040 + idx}` : undefined,
-        currentMaterial: idx % 2 === 0 ? 'PLA+ Grey' : 'Resin 8K Precision',
-        nozzleTemp: isBusy ? 220 : isOnline ? 28 : 0,
-        bedTemp: isBusy ? 60 : isOnline ? 25 : 0,
-        lastSeenAt: p.lastSeenAt || new Date().toISOString(),
+        id: p.id,
+        name: p.name,
+        model: p.model || '',
+        serialNumber: p.serialNumber,
+        status: p.status,
+        online: p.online,
+        utilizationRate: isBusy ? 100 : 0,
+        successRate: done + failed > 0 ? Math.round((done / (done + failed)) * 100) : 0,
+        jobsToday: jobs.filter((pj) => inWindow(pj.createdAt, startOfToday, nowMs + 1)).length,
+        completedJobsTotal: done,
+        currentJobNumber: current?.jobNumber,
+        currentMaterial: current?.materialName,
+        lastSeenAt: p.lastSeenAt,
       };
     });
 
-    // 7. Recent Activity Timeline
+    // 7. Recent activity: real print jobs, orders and stock movements only
     const recentActivities: ActivityTimelineItem[] = [];
-
-    // Add recent print jobs
     printJobs.slice(0, 3).forEach((pj) => {
       recentActivities.push({
         id: `act-pj-${pj.id}`,
-        timestamp: pj.createdAt || new Date().toISOString(),
-        timeFormatted: new Date(pj.createdAt || Date.now()).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        timestamp: pj.createdAt,
+        timeFormatted: new Date(pj.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
         type: 'print_job',
         title: `Lệnh in ${pj.jobNumber || pj.id.substring(0, 8)} ${pj.status === 'COMPLETED' ? 'đã hoàn thành' : pj.status === 'PRINTING' ? 'bắt đầu in' : 'đã cập nhật'}`,
-        description: `Vật liệu: ${pj.materialName || pj.materialSku} • Máy: ${pj.printerName || 'Bambu Lab X1'}`,
+        description: `Vật liệu: ${pj.materialName || pj.materialSku}${pj.printerName ? ` • Máy: ${pj.printerName}` : ''}`,
         severity: pj.status === 'COMPLETED' ? 'success' : pj.status === 'FAILED' ? 'error' : 'info',
         referenceId: pj.id,
       });
     });
-
-    // Add recent orders
     orders.slice(0, 3).forEach((ord) => {
       recentActivities.push({
         id: `act-ord-${ord.id}`,
-        timestamp: ord.createdAt || new Date().toISOString(),
-        timeFormatted: new Date(ord.createdAt || Date.now()).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        timestamp: ord.createdAt,
+        timeFormatted: new Date(ord.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
         type: 'order',
         title: `Đơn hàng mới #${ord.orderCode || ord.id.substring(0, 8)}`,
-        description: `Khách: ${ord.recipientName} • Trị giá: ${(ord.totalPrice || 0).toLocaleString('vi-VN')} ₫`,
+        description: `Khách: ${ord.recipientName} • Trị giá: ${orderValue(ord).toLocaleString('vi-VN')} ₫`,
         severity: 'info',
         referenceId: ord.id,
       });
     });
-
-    // Add stock ledger if available
     if (managerStats?.recentStockMovements && managerStats.recentStockMovements.length > 0) {
       const mov = managerStats.recentStockMovements[0];
       recentActivities.push({
         id: `act-mov-${mov.id}`,
-        timestamp: mov.createdAt || new Date().toISOString(),
+        timestamp: mov.createdAt,
         timeFormatted: new Date(mov.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
         type: 'inventory',
         title: `Biến động kho: ${mov.movementType} ${mov.materialSku}`,
@@ -430,44 +407,9 @@ export const dashboardApi = {
         severity: 'warning',
       });
     }
-
-    // Fallback default activities if live DB has few records
-    if (recentActivities.length < 4) {
-      recentActivities.push(
-        {
-          id: 'def-1',
-          timestamp: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
-          timeFormatted: '11:45',
-          type: 'print_job',
-          title: 'Lệnh in #PJ-1088 hoàn thành thành công',
-          description: 'Mô hình Kỷ vật Gia đình • Vật liệu Resin 8K • 0 lỗi lớp in',
-          severity: 'success',
-        },
-        {
-          id: 'def-2',
-          timestamp: new Date(Date.now() - 42 * 60 * 1000).toISOString(),
-          timeFormatted: '11:18',
-          type: 'reconstruction',
-          title: 'Tái tạo 3D Gaussian Splatting hoàn tất',
-          description: 'Mã scan: SC-9042 • 4K Point Cloud đã sẵn sàng duyệt in',
-          severity: 'info',
-        },
-        {
-          id: 'def-3',
-          timestamp: new Date(Date.now() - 95 * 60 * 1000).toISOString(),
-          timeFormatted: '10:25',
-          type: 'printer',
-          title: 'Máy in PR-04 hoàn tất cân chỉnh bàn nhiệt',
-          description: 'Tự động kiểm tra Auto-Bed Leveling và cảm biến rung Lidar OK',
-          severity: 'success',
-        }
-      );
-    }
-
-    // Sort activities latest first
     recentActivities.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
-    // 8. Summary object
+    // 8. Summary
     const summary: DashboardSummary = {
       totalOrders: totalOrderCount,
       revenueVnd,
@@ -478,33 +420,33 @@ export const dashboardApi = {
       completedPrints,
       failedJobs,
       onlinePrinters,
-      totalPrinters: rawPrinters.length,
+      totalPrinters: printers.length,
       materialUsageGram: totalGramsUsed,
 
-      ordersDeltaPct: 14.8,
-      revenueDeltaPct: 18.2,
-      customersDeltaPct: 9.4,
-      modelsDeltaPct: 22.5,
-      reconstructionDeltaPct: 12.0,
-      activePrintJobsDeltaPct: 5.6,
-      completedPrintsDeltaPct: 15.3,
-      failedJobsDeltaPct: -33.3,
-      materialUsageDeltaPct: 11.2,
+      // Only orders carry dates on both windows here; other deltas are not known and stay 0.
+      ordersDeltaPct: pctChange(totalOrderCount, previousOrders.length),
+      revenueDeltaPct: pctChange(revenueVnd, revenueOf(previousOrders)),
+      customersDeltaPct: pctChange(activeCustomers, previousCustomers),
+      modelsDeltaPct: 0,
+      reconstructionDeltaPct: 0,
+      activePrintJobsDeltaPct: 0,
+      completedPrintsDeltaPct: 0,
+      failedJobsDeltaPct: 0,
+      materialUsageDeltaPct: 0,
 
-      ordersSparkline: [12, 19, 15, 24, 28, 32, totalOrderCount],
-      revenueSparkline: [85, 92, 104, 98, 115, 122, 128],
-      customersSparkline: [22, 28, 30, 35, 38, 40, activeCustomers],
-      modelsSparkline: [110, 125, 140, 152, 168, 175, modelsGenerated],
-      printJobsSparkline: [4, 6, 5, 8, 7, 9, activePrintJobs],
+      ordersSparkline: sparkline(orders, (o) => o.createdAt, (b) => b.length),
+      revenueSparkline: sparkline(orders, (o) => o.createdAt, revenueOf),
+      customersSparkline: sparkline(orders, (o) => o.createdAt, (b) => new Set(b.map((o) => o.userId)).size),
+      modelsSparkline: sparkline(reconstructionJobs, (j) => j.updatedAt || j.createdAt, (b) => b.filter((j) => isDone(j.status)).length),
+      printJobsSparkline: sparkline(printJobs, (pj) => pj.createdAt, (b) => b.length),
     };
 
+    const finishedJobs = completedPrints + failedJobs;
     const fleetMetrics: FleetMetrics = {
-      overallUtilization: Math.round(
-        printerFleet.reduce((a, b) => a + b.utilizationRate, 0) / (printerFleet.length || 1)
-      ),
-      successRate: 98.4,
-      failureRate: 1.6,
-      avgPrintMinutes: 145,
+      overallUtilization: pct(printers.filter((p) => p.status === 'PRINTING' || p.status === 'PREPARING').length, printers.length),
+      successRate: finishedJobs > 0 ? Math.round((completedPrints / finishedJobs) * 1000) / 10 : 0,
+      failureRate: finishedJobs > 0 ? Math.round((failedJobs / finishedJobs) * 1000) / 10 : 0,
+      avgPrintMinutes: 0,
       totalGramsUsed,
     };
 
@@ -526,16 +468,3 @@ export const dashboardApi = {
     };
   },
 };
-
-function getMockPrinterFleet(): BackendPrinterResponse[] {
-  return [
-    { id: 'pr-1', name: 'Bambu Lab X1-Carbon #01', model: 'X1-Carbon Combo', status: 'PRINTING', online: true, serialNumber: '01P00A3819001' },
-    { id: 'pr-2', name: 'Bambu Lab X1-Carbon #02', model: 'X1-Carbon Combo', status: 'PRINTING', online: true, serialNumber: '01P00A3819002' },
-    { id: 'pr-3', name: 'Prusa XL 5-Toolhead #01', model: 'Prusa XL 5T Semi-assembled', status: 'IDLE', online: true, serialNumber: 'PR-XL-9921' },
-    { id: 'pr-4', name: 'Elegoo Saturn 4 Ultra #01', model: 'Saturn 4 Ultra 12K Resin', status: 'PRINTING', online: true, serialNumber: 'EL-SAT4-001' },
-    { id: 'pr-5', name: 'Elegoo Saturn 4 Ultra #02', model: 'Saturn 4 Ultra 12K Resin', status: 'IDLE', online: true, serialNumber: 'EL-SAT4-002' },
-    { id: 'pr-6', name: 'Creality K1 Max #01', model: 'K1 Max AI Camera', status: 'PRINTING', online: true, serialNumber: 'CR-K1M-883' },
-    { id: 'pr-7', name: 'Formlabs Form 4 #01', model: 'Form 4 Industrial SLA', status: 'MAINTENANCE', online: true, serialNumber: 'FL-FORM4-77' },
-    { id: 'pr-8', name: 'Voron 2.4 Custom #01', model: 'Voron 2.4r2 350mm³', status: 'OFFLINE', online: false, serialNumber: 'VR-24-350-01' },
-  ];
-}

@@ -149,7 +149,8 @@ export const ManagerOrderDetailPage: React.FC = () => {
   }
 
   const orderPayments = payments.filter((p) => p.orderId === order.id);
-  const cashPayment = orderPayments.find((p) => p.paymentMethod === 'CASH');
+  const openCashPayment = orderPayments.find((p) => p.paymentMethod === 'CASH' && p.status === 'PENDING');
+  const cashPayment = openCashPayment || orderPayments.find((p) => p.paymentMethod === 'CASH');
   const orderCode = order.orderCode || order.id.slice(0, 8).toUpperCase();
   const isCash = order.paymentMethod === 'CASH';
   const isPaid = order.paymentStatus === 'PAID' || order.paymentStatus === 'SUCCESS';
@@ -162,10 +163,14 @@ export const ManagerOrderDetailPage: React.FC = () => {
   const hasRunningPrintJob = linkedPrintJobs.some((job) => job.status === 'PRINTING' || job.status === 'COMPLETED');
   const hasCompletedPrintJob = linkedPrintJobs.some((job) => job.status === 'COMPLETED');
   const allowedStatuses = getNextAllowedStatuses(order.status, true);
-  const canAdvanceOrder = isPaid && isScanApproved;
+  // Cash on delivery: the customer pays the courier, so an order with an open cash payment may enter production
+  // unpaid; its cash must be confirmed before it is marked delivered or completed.
+  const hasOpenCodPayment = !isPaid && order.paymentStatus === 'PENDING' && Boolean(openCashPayment);
+  const canAdvanceOrder = (isPaid || hasOpenCodPayment) && isScanApproved;
   const availableTransitions = allowedStatuses.filter((status) => {
     if (status === 'CANCELLED') return true;
     if (!canAdvanceOrder) return false;
+    if ((status === 'DELIVERED' || status === 'COMPLETED') && !isPaid) return false;
     if (order.status === 'PROCESSING' && status === 'PRINTING') return hasRunningPrintJob;
     if (order.status === 'PRINTING' && status === 'READY') return hasCompletedPrintJob;
     return true;
@@ -202,8 +207,12 @@ export const ManagerOrderDetailPage: React.FC = () => {
     ? 'Cần thẩm định hồ sơ và gửi báo giá trước khi khách hàng có thể chấp thuận, thanh toán.'
     : isScanOrder && feasibilityStatus === 'FEASIBLE'
       ? 'Chờ khách hàng chấp thuận báo giá và hoàn tất thanh toán trước khi chuyển sang sản xuất.'
-      : !isPaid
+      : !isPaid && isCash && !hasOpenCodPayment
+        ? 'Giao dịch thanh toán khi nhận hàng không còn hiệu lực. Khách cần chọn lại phương thức thanh toán, hoặc hủy đơn.'
+      : !isPaid && !hasOpenCodPayment
         ? 'Chờ khách hàng hoàn tất thanh toán trước khi chuyển đơn vào sản xuất.'
+      : !isPaid && (order.status === 'READY' || order.status === 'SHIPPED')
+        ? 'Đơn thanh toán khi nhận hàng: xác nhận đã thu tiền mặt trước khi đánh dấu đã giao.'
         : !isScanApproved
       ? 'Chờ khách hàng chấp thuận báo giá và mô hình trước khi chuyển sang sản xuất.'
       : order.status === 'PROCESSING' && isLoadingPrintJobs
@@ -865,7 +874,7 @@ export const ManagerOrderDetailPage: React.FC = () => {
               </div>
 
               {/* Manager Cash Confirmation Button */}
-              {isCash && !isPaid && (
+              {hasOpenCodPayment && (
                 <div
                   style={{
                     background: 'rgba(217, 119, 6, 0.08)',
@@ -876,7 +885,7 @@ export const ManagerOrderDetailPage: React.FC = () => {
                   }}
                 >
                   <div style={{ fontSize: '0.85rem', color: '#fbbf24', marginBottom: 12 }}>
-                    Đơn hàng thanh toán Tiền mặt khi nhận hàng (CASH/COD). Khi tài xế hoặc khách đã nộp tiền, quản lý xác nhận tại đây:
+                    Đơn thanh toán khi nhận hàng (COD) có thể đưa vào sản xuất trước. Khi tài xế đã thu tiền của khách và nộp lại, quản lý xác nhận tại đây:
                   </div>
 
                   <Popconfirm
