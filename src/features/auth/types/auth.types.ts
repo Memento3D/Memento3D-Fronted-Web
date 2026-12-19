@@ -50,7 +50,6 @@ export interface RegisterResponse {
   email: string;
   userId?: string;
   verificationRequired: boolean;
-  verificationToken?: string;
 }
 
 export interface VerifyEmailPayload {
@@ -70,7 +69,6 @@ export interface ResendVerificationPayload {
 export interface ResendVerificationResponse {
   message: string;
   expiresAt: string;
-  verificationToken?: string;
 }
 
 export interface ConsentPayload {
