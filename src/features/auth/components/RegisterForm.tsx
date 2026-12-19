@@ -55,13 +55,13 @@ export const RegisterForm: React.FC = () => {
         marketingConsent,
       };
 
-      const res = await authApi.register(payload);
+      await authApi.register(payload);
       message.success('Đăng ký tài khoản thành công!');
 
       // Navigate to Email Verification Page
       navigate(`/verify-email?email=${encodeURIComponent(payload.email)}`, {
         replace: true,
-        state: { email: payload.email, verificationToken: res.verificationToken },
+        state: { email: payload.email },
       });
     } catch (err: any) {
       const errorMsg =

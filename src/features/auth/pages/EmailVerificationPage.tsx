@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Card, Button, Typography, Space, Alert, App } from 'antd';
-import { MailOutlined, ReloadOutlined, CheckCircleOutlined, ArrowLeftOutlined } from '@ant-design/icons';
+import { MailOutlined, ReloadOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 import { useSearchParams, useLocation, Link } from 'react-router-dom';
 import { authApi } from '../api/authApi';
 
@@ -12,14 +12,12 @@ export const EmailVerificationPage: React.FC = () => {
   const location = useLocation();
 
   const emailParam = searchParams.get('email') || (location.state as any)?.email || '';
-  const devVerificationToken = (location.state as any)?.verificationToken;
 
   const [loading, setLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(60);
   const [canResend, setCanResend] = useState(false);
   const [resendSuccess, setResendSuccess] = useState<string | null>(null);
   const [resendError, setResendError] = useState<string | null>(null);
-  const [activeDevToken, setActiveDevToken] = useState<string | null>(devVerificationToken || null);
 
   // 60-second cooldown timer
   useEffect(() => {
@@ -46,15 +44,11 @@ export const EmailVerificationPage: React.FC = () => {
     setResendSuccess(null);
 
     try {
-      const res = await authApi.resendVerification({ email: emailParam });
+      await authApi.resendVerification({ email: emailParam });
       setResendSuccess('Email xác minh mới đã được gửi! Vui lòng kiểm tra hòm thư của bạn.');
       message.success('Đã gửi lại email xác minh!');
       setResendCooldown(60);
       setCanResend(false);
-
-      if (res.verificationToken) {
-        setActiveDevToken(res.verificationToken);
-      }
     } catch (err: any) {
       const msg =
         err.response?.data?.message ||
@@ -154,36 +148,6 @@ export const EmailVerificationPage: React.FC = () => {
             />
           )}
 
-          {/* Dev Quick Link Helper (if token was returned by backend for local development) */}
-          {activeDevToken && (
-            <Alert
-              type="info"
-              showIcon
-              icon={<CheckCircleOutlined style={{ color: 'var(--primary, #7C5CFC)' }} />}
-              message="Chế độ phát triển (Development Token)"
-              description={
-                <div>
-                  <Text style={{ color: 'var(--text-secondary, #6A6282)', fontSize: '0.8rem' }}>
-                    Để thuận tiện kiểm thử, bạn có thể nhấn liên kết xác nhận trực tiếp:
-                  </Text>
-                  <div style={{ marginTop: 8 }}>
-                    <Link
-                      to={`/verify-email/confirm?token=${encodeURIComponent(activeDevToken)}`}
-                      style={{
-                        color: 'var(--primary, #7C5CFC)',
-                        textDecoration: 'underline',
-                        fontWeight: 600,
-                        fontSize: '0.85rem',
-                      }}
-                    >
-                      Bấm vào đây để hoàn tất xác minh ngay &rarr;
-                    </Link>
-                  </div>
-                </div>
-              }
-              style={{ marginBottom: 20, textAlign: 'left', background: 'var(--surface-container, #F1EBFF)', borderColor: 'var(--border-default, #E2D9F7)', borderRadius: 'var(--radius-default, 16px)' }}
-            />
-          )}
 
           <div
             style={{
