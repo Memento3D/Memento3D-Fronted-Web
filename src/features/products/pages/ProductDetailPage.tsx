@@ -28,6 +28,7 @@ import {
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { productApi } from '../api/productApi';
+import { startModelForProduct } from '../utils/productChoice';
 import { useCart } from '../../cart/context/CartContext';
 import { formatCurrency } from '../../orders/utils/orderFormatters';
 import { prefetchChunk } from '../../../utils/prefetch';
@@ -103,6 +104,10 @@ export const ProductDetailPage: React.FC = () => {
     material: selectedMaterial,
     base: selectedBase,
     note: customerNote || undefined,
+  };
+
+  const handleCreateModel = () => {
+    navigate(startModelForProduct(product, { ...customizationPayload, quantity }));
   };
 
   const handleAddToCart = async () => {
@@ -231,7 +236,7 @@ export const ProductDetailPage: React.FC = () => {
                 </div>
                 <Button
                   type="primary"
-                  onClick={() => navigate('/checkout')}
+                  onClick={handleCreateModel}
                   style={{
                     background: 'var(--primary)',
                     borderColor: 'var(--primary)',
@@ -359,6 +364,7 @@ export const ProductDetailPage: React.FC = () => {
                 </Text>
                 <TextArea
                   rows={2}
+                  maxLength={500}
                   placeholder="Ví dụ: Khắc chữ 'Kỷ niệm 10 năm' lên mặt trước đế gỗ..."
                   value={customerNote}
                   onChange={(e) => setCustomerNote(e.target.value)}
@@ -398,7 +404,7 @@ export const ProductDetailPage: React.FC = () => {
                   size="large"
                   icon={<ThunderboltOutlined />}
                   disabled={isOutOfStock}
-                  onClick={() => navigate('/create-keepsake')}
+                  onClick={handleCreateModel}
                   style={{
                     height: 48,
                     borderRadius: 'var(--radius-sm, 6px)',

@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import { Alert, Button, Card, Checkbox, Input, Space, Spin, Tag } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { customPrintApi } from "../api/customPrintApi";
+import { ProductChoiceSummary } from "../../products/components/ProductChoiceSummary";
 import type { OrderResponse } from "../types/order.types";
 
 const Viewer = lazy(() =>
@@ -63,6 +64,9 @@ export function CustomPrintDesignPanel({
   });
   if (!isCustomPrintOrder(order)) return null;
   const design = query.data;
+  const requestedProduct = order.items
+    ?.map((item) => (item.customization ?? item.customizationSnapshot)?.requestedProduct)
+    .find(Boolean);
   return (
     <Card
       id={`custom-print-design-${order.id}`}
@@ -74,6 +78,7 @@ export function CustomPrintDesignPanel({
         </Button>
       }
     >
+      {requestedProduct && <ProductChoiceSummary choice={requestedProduct} />}
       {query.isPending && <Spin />}
       {query.isError && (
         <Alert

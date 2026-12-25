@@ -5,7 +5,7 @@ export const isCustomerRole = (role?: string | null): boolean => role === 'ROLE_
 const hasUnsafeCharacters = (value: string): boolean =>
   [...value].some((character) => character.charCodeAt(0) <= 32 || character.charCodeAt(0) === 127 || character === '\\');
 
-/** Only customer shopping destinations are supported as login continuations. */
+/** Only customer shopping and model creation destinations are supported as login continuations. */
 export function resolveSafeRedirect(value?: string | null): string | null {
   if (!value || !value.startsWith('/') || value.startsWith('//') || hasUnsafeCharacters(value) || /\s/.test(value)) return null;
   try {
@@ -13,7 +13,7 @@ export function resolveSafeRedirect(value?: string | null): string | null {
     if (hasUnsafeCharacters(decoded) || decoded.startsWith('//')) return null;
     const url = new URL(value, 'https://memento.invalid');
     if (url.origin !== 'https://memento.invalid') return null;
-    if (!['/cart', '/checkout', '/products'].includes(url.pathname)
+    if (!['/cart', '/checkout', '/products', '/create-keepsake'].includes(url.pathname)
       && !/^\/products\/[A-Za-z0-9_-]+$/.test(url.pathname)) return null;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {

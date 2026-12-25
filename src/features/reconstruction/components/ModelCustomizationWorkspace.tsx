@@ -11,7 +11,7 @@ const equal = (a: CustomizationSelection, b: CustomizationSelection) =>
   Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => a[key] === b[key]);
 const label = (slot: string) => ({ headwear: 'Kiểu đầu', glasses: 'Mắt kính' })[slot] ?? slot;
 
-export function ModelCustomizationWorkspace({ outputId, onDirtyChange }: { outputId: string; onDirtyChange?: (dirty: boolean) => void }) {
+export function ModelCustomizationWorkspace({ outputId, scanId, onDirtyChange }: { outputId: string; scanId?: string; onDirtyChange?: (dirty: boolean) => void }) {
   const [scene, setScene] = useState<CustomizationScene | null>(null);
   const [draft, setDraft] = useState<CustomizationDraft | null>(null);
   const [selection, setSelection] = useState<CustomizationSelection>({});
@@ -176,6 +176,6 @@ export function ModelCustomizationWorkspace({ outputId, onDirtyChange }: { outpu
     </footer>
     <div className="customization-production-note"><Button size="large" type="primary" disabled={!draft.exists || dirty || saving || busy || !!renderError || conflict || !draft.editable} onClick={() => setOrdering(true)}>Đặt sản xuất bản đã lưu</Button>
       <p>{dirty || !draft.exists ? 'Lưu thiết kế trước khi gửi xưởng.' : 'Xưởng sẽ kiểm tra mẫu và báo giá. Bạn chỉ thanh toán sau khi đồng ý báo giá.'}</p></div>
-    {ordering && <CustomPrintOrderModal scene={scene} draft={draft} onClose={() => setOrdering(false)} />}
+    {ordering && <CustomPrintOrderModal scene={scene} draft={draft} scanId={scanId} onClose={() => setOrdering(false)} />}
   </section>;
 }

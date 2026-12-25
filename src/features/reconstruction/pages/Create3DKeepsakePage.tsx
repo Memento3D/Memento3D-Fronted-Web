@@ -22,7 +22,9 @@ import {
   ThunderboltOutlined,
   InfoCircleOutlined,
 } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ProductChoiceSummary } from '../../products/components/ProductChoiceSummary';
+import { readPendingChoice, saveChoiceForScan } from '../../products/utils/productChoice';
 import { CameraCaptureModal } from '../components/CameraCaptureModal';
 import { scanReconstructionService } from '../../../services/scanReconstructionService';
 import type { ReconstructionCapabilities, ViewHint } from '../../../services/scanReconstructionService';
@@ -47,6 +49,8 @@ const VIEW_HINT_OPTIONS: Array<{ value: ViewHint; label: string }> = [
 export const Create3DKeepsakePage: React.FC = () => {
   const navigate = useNavigate();
   const { message } = App.useApp();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const productChoice = readPendingChoice(searchParams.get('product'));
 
   const [capabilities, setCapabilities] = useState<ReconstructionCapabilities | null>(null);
   const [capabilitiesError, setCapabilitiesError] = useState<string | null>(null);
@@ -225,6 +229,7 @@ export const Create3DKeepsakePage: React.FC = () => {
       }
       const pending = pendingScanRef.current!;
       const scan = { id: pending.id };
+      saveChoiceForScan(scan.id, productChoice);
       setUploadProgress(25);
 
       // 2. Upload images sequentially
@@ -297,6 +302,8 @@ export const Create3DKeepsakePage: React.FC = () => {
           </Paragraph>
         </div>
 
+        {productChoice && <ProductChoiceSummary choice={productChoice}
+          onRemove={isSubmitting ? undefined : () => setSearchParams({}, { replace: true })} />}
         {capabilitiesError && (
           <Alert
             type="error"

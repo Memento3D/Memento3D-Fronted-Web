@@ -325,7 +325,7 @@ export const ScanReconstructionPage: React.FC = () => {
         )}
 
         {/* Interactive 3D WebGL Viewer & MVP Print Simulation */}
-        {modelOutputId ? <ModelCustomizationWorkspace key={modelOutputId} outputId={modelOutputId} /> : <Keepsake3DViewer
+        {modelOutputId ? <ModelCustomizationWorkspace key={modelOutputId} outputId={modelOutputId} scanId={scanId} /> : <Keepsake3DViewer
           modelUrl={modelPreviewUrl}
           modelName="Kỷ vật 3D Cá nhân hóa (Bản dựng AI)"
           isUnlocked={isDone}

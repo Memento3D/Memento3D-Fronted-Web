@@ -10,6 +10,7 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
+import { startModelForProduct } from '../utils/productChoice';
 import type { Product } from '../types/product.types';
 import { formatCurrency } from '../../orders/utils/orderFormatters';
 import { useAuth } from '../../auth/hooks/useAuth';
@@ -72,7 +73,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       return;
     }
     if (product.requiresPersonalModel) {
-      navigate('/create-keepsake');
+      navigate(startModelForProduct(product));
       return;
     }
     if (onAddToCart) {

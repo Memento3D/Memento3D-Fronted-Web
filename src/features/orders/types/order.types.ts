@@ -134,11 +134,21 @@ export interface OrderListResponse {
   total: number;
 }
 
+export interface RequestedProduct {
+  productId: string;
+  quantity: number;
+  size?: string;
+  material?: string;
+  base?: string;
+  note?: string;
+}
+
 export interface CreateOrderRequest {
   modelOutputId?: string;
   fitResultId?: string;
   customizationRevision?: number;
   requestedHeightCm?: number;
+  requestedProduct?: RequestedProduct;
   idempotencyKey?: string;
   scanId?: string;
   totalPrice?: number;
