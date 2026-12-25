@@ -388,6 +388,30 @@ export const ProductDetailPage: React.FC = () => {
             <Divider style={{ borderColor: 'var(--border-color)' }} />
 
             {/* Action Buttons */}
+            {product.requiresPersonalModel ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <Text style={{ color: 'var(--text-secondary)' }}>
+                  Sản phẩm này được in từ mô hình 3D của chính bạn. Hãy tải ảnh để tạo mô hình trước, sau đó đặt in từ mô hình đó.
+                </Text>
+                <Button
+                  type="primary"
+                  size="large"
+                  icon={<ThunderboltOutlined />}
+                  disabled={isOutOfStock}
+                  onClick={() => navigate('/create-keepsake')}
+                  style={{
+                    height: 48,
+                    borderRadius: 'var(--radius-sm, 6px)',
+                    background: 'var(--primary)',
+                    borderColor: 'var(--primary)',
+                    fontWeight: 600,
+                    boxShadow: 'none',
+                  }}
+                >
+                  Tạo mô hình 3D để đặt
+                </Button>
+              </div>
+            ) : (
             <div style={{ display: 'flex', gap: 16 }}>
               <Button
                 type="default"
@@ -433,6 +457,7 @@ export const ProductDetailPage: React.FC = () => {
                 Mua ngay
               </Button>
             </div>
+            )}
 
             {/* Value Guarantees */}
             <div

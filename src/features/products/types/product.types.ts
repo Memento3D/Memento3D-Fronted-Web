@@ -31,6 +31,8 @@ export interface Product {
   active: boolean;
   featured: boolean;
   availability: ProductAvailability;
+  /** Printed from the customer's own 3D model: ordered from a model, never added straight to the cart. */
+  requiresPersonalModel?: boolean;
   stock?: number;
   customizationOptions?: Record<string, any>;
   createdAt: string;
@@ -67,6 +69,7 @@ export interface CreateProductRequest {
   images?: string[];
   categoryId: string;
   featured?: boolean;
+  requiresPersonalModel?: boolean;
   availability?: ProductAvailability;
   customizationOptions?: Record<string, any>;
 }
@@ -82,6 +85,7 @@ export interface UpdateProductRequest {
   categoryId?: string;
   active?: boolean;
   featured?: boolean;
+  requiresPersonalModel?: boolean;
   availability?: ProductAvailability;
   customizationOptions?: Record<string, any>;
 }
