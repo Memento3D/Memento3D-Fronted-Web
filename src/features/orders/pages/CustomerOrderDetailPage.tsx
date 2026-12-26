@@ -59,6 +59,7 @@ import { canCustomerCancel } from '../utils/orderStateMachine';
 import { isWorkshopOrder, hasPendingQuotation, hasAcceptedQuotation } from '../utils/orderQuotation';
 import { useEventSubscription } from '../../../shared/realtime';
 import { modelReviewService } from '../../../services/modelReviewService';
+import { isPaidStatus } from '../utils/paymentStatus';
 
 export const CustomerOrderDetailPage: React.FC = () => {
   const inDashboard = useDashboardShell();
@@ -169,7 +170,7 @@ export const CustomerOrderDetailPage: React.FC = () => {
 
   const orderPayments = specificPayments.length > 0 ? specificPayments : payments.filter((p) => p.orderId === order.id);
   const orderCode = order.orderCode || order.id.slice(0, 8).toUpperCase();
-  const isPaid = order.paymentStatus === 'PAID' || order.paymentStatus === 'SUCCESS';
+  const isPaid = isPaidStatus(order.paymentStatus);
   const isCash = order.paymentMethod === 'CASH';
 
   const isBespokeScan = isWorkshopOrder(order);
@@ -935,7 +936,7 @@ export const CustomerOrderDetailPage: React.FC = () => {
                       dataIndex: 'status',
                       key: 'status',
                       render: (st) => {
-                        const isSuccess = st === 'PAID' || st === 'SUCCESS';
+                        const isSuccess = isPaidStatus(st);
                         const isPending = st === 'PENDING' || st === 'PROCESSING';
                         const isCancelled = st === 'CANCELLED';
 

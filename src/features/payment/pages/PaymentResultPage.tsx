@@ -14,6 +14,7 @@ import { Footer } from '../../home/components/Footer';
 import { useEventSubscription } from '../../../shared/realtime';
 import { apiClient } from '../../../services/apiClient';
 import type { PaymentStatusData, RealTimeEvent } from '../../../shared/realtime';
+import { isPaidStatus } from '../../orders/utils/paymentStatus';
 
 export const PaymentResultPage: React.FC = () => {
   const navigate = useNavigate();
@@ -50,7 +51,7 @@ export const PaymentResultPage: React.FC = () => {
 
       if (res?.data) {
         const status = res.data.status || res.data.paymentStatus;
-        if (status === 'SUCCESS' || status === 'PAID') {
+        if (isPaidStatus(status)) {
           setPaymentStatus('SUCCESS');
           if (res.data.amount) setVerifiedAmount(res.data.amount);
           return true;
@@ -82,7 +83,7 @@ export const PaymentResultPage: React.FC = () => {
 
     if (isMatching) {
       console.log('[PaymentResult] Received matching live payment event:', data);
-      if (data.status === 'SUCCESS') {
+      if (isPaidStatus(data.status)) {
         setPaymentStatus('SUCCESS');
         if (data.amount) setVerifiedAmount(data.amount);
       } else if (data.status === 'FAILED' || data.status === 'CANCELLED') {

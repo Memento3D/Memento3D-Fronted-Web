@@ -60,6 +60,7 @@ import { formatCurrency, formatOrderDate } from '../utils/orderFormatters';
 import { getNextAllowedStatuses } from '../utils/orderStateMachine';
 import type { OrderStatus } from '../types/order.types';
 import type { PrintJob } from '../../printjob/types/printJob.types';
+import { isPaidStatus } from '../utils/paymentStatus';
 
 export const ManagerOrderDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -153,7 +154,7 @@ export const ManagerOrderDetailPage: React.FC = () => {
   const cashPayment = openCashPayment || orderPayments.find((p) => p.paymentMethod === 'CASH');
   const orderCode = order.orderCode || order.id.slice(0, 8).toUpperCase();
   const isCash = order.paymentMethod === 'CASH';
-  const isPaid = order.paymentStatus === 'PAID' || order.paymentStatus === 'SUCCESS';
+  const isPaid = isPaidStatus(order.paymentStatus);
   const totalAmount = order.totalAmount ?? order.totalPrice;
   const feasibilityStatus = order.feasibilityStatus || 'PENDING_REVIEW';
   const isScanOrder = Boolean(order.scanId);

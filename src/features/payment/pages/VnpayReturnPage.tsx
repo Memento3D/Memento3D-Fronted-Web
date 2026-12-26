@@ -14,6 +14,7 @@ import { Footer } from '../../home/components/Footer';
 import { paymentApi } from '../../orders/api/paymentApi';
 import type { VnpayReturnResponse } from '../../orders/types/order.types';
 import { formatCurrency } from '../../orders/utils/orderFormatters';
+import { isPaidStatus } from '../../orders/utils/paymentStatus';
 
 const { Title, Text } = Typography;
 
@@ -59,7 +60,7 @@ export const VnpayReturnPage: React.FC = () => {
     };
   }, [searchParams]);
 
-  const isSuccess = verificationResult?.status === 'SUCCESS';
+  const isSuccess = verificationResult !== null && isPaidStatus(verificationResult.status);
   const isCancelled = verificationResult?.status === 'CANCELLED';
   const orderId = verificationResult?.orderId;
   const amount = verificationResult?.amount;

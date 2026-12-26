@@ -35,7 +35,7 @@ export interface PaymentStatusData {
   paymentId: string;
   orderId: string;
   paymentMethod: string;
-  status: 'PENDING' | 'PROCESSING' | 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'REFUNDED';
+  status: 'PENDING' | 'PROCESSING' | 'PAID' | 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'REFUNDED';
   amount?: number;
   currency?: string;
   failureReason?: string;

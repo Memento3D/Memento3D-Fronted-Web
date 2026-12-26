@@ -18,6 +18,7 @@ import { toServerColumns } from '../../../components/ui/data-table/toServerColum
 import type { LegacyColumn } from '../../../components/ui/data-table/toServerColumns';
 import { ServerDataTable, ColumnVisibilityMenu } from '../../../components/ui/data-table/ServerDataTable';
 import { queryKeys } from '../../../lib/query/queryKeys';
+import { isPaidStatus } from '../../orders/utils/paymentStatus';
 
 export const AdminPaymentsPage: React.FC = () => {
   const [search, setSearch] = useState('');
@@ -51,7 +52,7 @@ export const AdminPaymentsPage: React.FC = () => {
   });
 
   const getStatusTag = (status: string) => {
-    if (status === 'SUCCESS' || status === 'COMPLETED') return <Tag color="success">Thành công</Tag>;
+    if (isPaidStatus(status) || status === 'COMPLETED') return <Tag color="success">Thành công</Tag>;
     if (status === 'PENDING') return <Tag color="warning">Chờ xử lý</Tag>;
     if (status === 'FAILED') return <Tag color="error">Thất bại</Tag>;
     return <Tag>{status}</Tag>;
@@ -173,7 +174,7 @@ export const AdminPaymentsPage: React.FC = () => {
             }}
             style={{ width: 170 }}
           >
-            <Select.Option value="SUCCESS">Thành công (SUCCESS)</Select.Option>
+            <Select.Option value="PAID">Thành công (PAID)</Select.Option>
             <Select.Option value="PENDING">Chờ xử lý (PENDING)</Select.Option>
             <Select.Option value="FAILED">Thất bại (FAILED)</Select.Option>
           </Select>

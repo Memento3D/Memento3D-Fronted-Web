@@ -11,6 +11,7 @@ import type { OrderResponse, PaymentMethod, PaymentResponse } from '../types/ord
 import { usePaymentStatus } from '../hooks/useOrderPayment';
 import { paymentApi } from '../api/paymentApi';
 import { formatCurrency } from '../utils/orderFormatters';
+import { isPaidStatus } from '../utils/paymentStatus';
 
 interface OrderPaymentModalProps {
   order: OrderResponse | null;
@@ -33,7 +34,7 @@ export const OrderPaymentModal: React.FC<OrderPaymentModalProps> = ({
   const { data: pollStatus } = usePaymentStatus(activePayment?.paymentId);
 
   React.useEffect(() => {
-    if (pollStatus?.status === 'SUCCESS' || pollStatus?.status === 'PAID') {
+    if (isPaidStatus(pollStatus?.status)) {
       message.success('Thanh toán đơn hàng thành công!');
       if (onPaymentSuccess) onPaymentSuccess();
       onClose();

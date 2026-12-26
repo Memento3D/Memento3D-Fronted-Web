@@ -72,14 +72,15 @@ export const NotificationCenter: React.FC = () => {
   });
 
   const getNotificationIcon = (type?: string) => {
-    switch (type) {
+    // Types look like PAYMENT_SUCCESS or ORDER_SHIPPED: the first word picks the icon.
+    switch (type?.split('_')[0]) {
       case 'ORDER':
         return <ShoppingOutlined style={{ color: 'var(--primary, #7C5CFC)' }} />;
       case 'PAYMENT':
         return <CreditCardOutlined style={{ color: 'var(--tertiary, #466253)' }} />;
-      case 'MODEL_REVIEW':
+      case 'MODEL':
         return <CheckCircleOutlined style={{ color: 'var(--secondary, #FFBFAE)' }} />;
-      case 'PRINT_JOB':
+      case 'PRINT':
         return <PrinterOutlined style={{ color: 'var(--primary-system, #5F3ADD)' }} />;
       default:
         return <InfoCircleOutlined style={{ color: 'var(--primary, #7C5CFC)' }} />;

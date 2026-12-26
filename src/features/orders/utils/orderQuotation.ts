@@ -1,4 +1,5 @@
 import type { OrderResponse } from '../types/order.types';
+import { isPaidStatus } from './paymentStatus';
 
 export const isWorkshopOrder = (order: OrderResponse): boolean =>
   Boolean(order.scanId || order.reviewedAt || order.customerAcceptedAt ||
@@ -8,7 +9,7 @@ export const isWorkshopOrder = (order: OrderResponse): boolean =>
 export const hasPendingQuotation = (order: OrderResponse): boolean =>
   isWorkshopOrder(order) && order.feasibilityStatus === 'FEASIBLE' && !order.customerAcceptedAt &&
   !['CANCELLED', 'COMPLETED', 'REFUNDED', 'DELIVERED'].includes(order.status) &&
-  !['PAID', 'SUCCESS'].includes(order.paymentStatus ?? '');
+  !isPaidStatus(order.paymentStatus);
 
 export const hasAcceptedQuotation = (order: OrderResponse): boolean =>
   order.feasibilityStatus === 'ACCEPTED' || Boolean(order.customerAcceptedAt);

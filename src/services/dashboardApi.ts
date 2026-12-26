@@ -14,6 +14,7 @@ import type {
 import type { OrderListResponse, OrderResponse } from '../features/orders/types/order.types';
 import type { PrintJob } from '../features/printjob/types/printJob.types';
 import type { ManagerDashboardData, PageResponse } from '../features/inventory/api/wmsEnterpriseApi';
+import { isPaidStatus } from '../features/orders/utils/paymentStatus';
 
 /**
  * ============================================================================
@@ -219,7 +220,7 @@ export const dashboardApi = {
       const t = timeOf(iso);
       return t !== null && t >= from && t < to;
     };
-    const isPaid = (o: OrderResponse) => o.paymentStatus === 'PAID' || o.paymentStatus === 'SUCCESS';
+    const isPaid = (o: OrderResponse) => isPaidStatus(o.paymentStatus);
     const orderValue = (o: OrderResponse) => o.totalPrice || o.totalAmount || 0;
     const revenueOf = (list: OrderResponse[]) => list.filter(isPaid).reduce((sum, o) => sum + orderValue(o), 0);
     const pctChange = (current: number, previous: number) =>

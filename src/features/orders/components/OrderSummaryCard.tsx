@@ -15,6 +15,7 @@ import { OrderStatusBadge } from './OrderStatusBadge';
 import { formatCurrency, formatOrderDate } from '../utils/orderFormatters';
 import { canCustomerCancel } from '../utils/orderStateMachine';
 import { isWorkshopOrder, hasPendingQuotation, hasAcceptedQuotation } from '../utils/orderQuotation';
+import { isPaidStatus } from '../utils/paymentStatus';
 
 interface OrderSummaryCardProps {
   order: OrderResponse;
@@ -33,7 +34,7 @@ export const OrderSummaryCard: React.FC<OrderSummaryCardProps> = ({
   const detailUrl = isManagerView ? `/manager/orders/${order.id}` : `/customer/orders/${order.id}`;
 
   const isEligibleToCancel = canCustomerCancel(order.status) || isManagerView;
-  const isPaid = order.paymentStatus === 'PAID' || order.paymentStatus === 'SUCCESS';
+  const isPaid = isPaidStatus(order.paymentStatus);
   const pendingQuote = hasPendingQuotation(order);
   const isEligibleToPay = !isPaid && (order.totalAmount ?? order.totalPrice) > 0 &&
     (order.status === 'PENDING_PAYMENT' || order.status === 'PENDING') &&

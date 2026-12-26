@@ -54,7 +54,8 @@ export function VirtualList<T>({
         height,
         maxHeight,
         overflowY: 'auto',
-        contain: 'strict',
+        // 'strict' ignores the content's size, so without an explicit height the list would collapse to 0px and look empty.
+        contain: height === undefined ? 'content' : 'strict',
         width: '100%',
         ...style,
       }}
