@@ -26,10 +26,15 @@ export const adminApi = {
   },
 
   getRevenueTrend: async (period = '30d'): Promise<AdminRevenueTrend> => {
-    const res = await apiClient.get<AdminRevenueTrend>('/admin/dashboard/revenue', {
-      params: { period },
-    });
-    return res.data;
+    // The backend sends the days as `points`; without this the revenue chart stays empty.
+    const res = await apiClient.get<
+      Omit<AdminRevenueTrend, 'dataPoints'> & { points?: { date: string; revenue: number; orders: number }[] }
+    >('/admin/dashboard/revenue', { params: { period } });
+    const { points = [], ...totals } = res.data;
+    return {
+      ...totals,
+      dataPoints: points.map((p) => ({ period: p.date, revenue: p.revenue, orderCount: p.orders })),
+    };
   },
 
   getUserGrowth: async (period = '30d'): Promise<AdminUserGrowth> => {

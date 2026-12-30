@@ -114,6 +114,8 @@ export interface OrderResponse {
   reviewedBy?: string;
   reviewedAt?: string;
   customerAcceptedAt?: string;
+  paidAt?: string;
+  deliveredAt?: string;
   items?: OrderItemResponse[];
   createdAt: string;
   updatedAt: string;

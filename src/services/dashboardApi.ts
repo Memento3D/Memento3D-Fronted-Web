@@ -79,6 +79,14 @@ export interface BackendReconstructionJobItem {
   previewUrl?: string;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
+/** Midnight in Vietnam (UTC+7, no daylight saving), so a day here is the same day as on the admin page. */
+const startOfVietnamDay = (ms: number) => Math.floor((ms + VIETNAM_OFFSET_MS) / DAY_MS) * DAY_MS - VIETNAM_OFFSET_MS;
+
+const ORDERS_PER_PAGE = 100;
+const MAX_ORDER_PAGES = 20;
+
 export const dashboardApi = {
   /**
    * Retrieves overall analytics metrics from Spring Boot backend
@@ -152,14 +160,18 @@ export const dashboardApi = {
   },
 
   /**
-   * Fetches orders list from backend
+   * Fetches every order from backend (newest first, up to MAX_ORDER_PAGES pages), because revenue is added up from them
    */
   getOrders: async (): Promise<OrderResponse[]> => {
+    const getPage = async (page: number) => {
+      const res = await apiClient.get<OrderListResponse>('/orders', { params: { page, limit: ORDERS_PER_PAGE } });
+      return res.data;
+    };
     try {
-      const res = await apiClient.get<OrderListResponse>('/orders', {
-        params: { page: 1, limit: 100 },
-      });
-      return res.data?.orders || [];
+      const first = await getPage(1);
+      const pageCount = Math.min(Math.ceil((first?.total || 0) / ORDERS_PER_PAGE), MAX_ORDER_PAGES);
+      const rest = await Promise.all(Array.from({ length: Math.max(pageCount - 1, 0) }, (_, i) => getPage(i + 2)));
+      return [first, ...rest].flatMap((data) => data?.orders || []);
     } catch {
       return [];
     }
@@ -201,7 +213,8 @@ export const dashboardApi = {
     else if (timeRange === '30d') daysCutoff = 30;
     else if (timeRange === '3m') daysCutoff = 90;
 
-    const cutoffMs = now.getTime() - daysCutoff * 24 * 60 * 60 * 1000;
+    // Whole Vietnamese days, today included: the same periods as the admin page
+    const cutoffMs = startOfVietnamDay(now.getTime()) - (daysCutoff - 1) * DAY_MS;
 
     // Filter orders by time window
     const recentOrders = orders.filter((o) => {
@@ -220,19 +233,24 @@ export const dashboardApi = {
       const t = timeOf(iso);
       return t !== null && t >= from && t < to;
     };
-    const isPaid = (o: OrderResponse) => isPaidStatus(o.paymentStatus);
+    // Same rule as OrderRepository.IS_REVENUE in the backend: collected, not cancelled, not refunded; dated by paidAt
+    const countsAsRevenue = (o: OrderResponse) =>
+      isPaidStatus(o.paymentStatus) && o.status !== 'CANCELLED' && o.status !== 'REFUNDED';
     const orderValue = (o: OrderResponse) => o.totalPrice || o.totalAmount || 0;
-    const revenueOf = (list: OrderResponse[]) => list.filter(isPaid).reduce((sum, o) => sum + orderValue(o), 0);
+    const revenueOf = (list: OrderResponse[]) => list.reduce((sum, o) => sum + orderValue(o), 0);
     const pctChange = (current: number, previous: number) =>
       previous > 0 ? Math.round(((current - previous) / previous) * 1000) / 10 : 0;
 
     const nowMs = now.getTime();
-    const windowMs = nowMs - cutoffMs;
-    const previousOrders = orders.filter((o) => inWindow(o.createdAt, cutoffMs - windowMs, cutoffMs));
+    const windowMs = daysCutoff * DAY_MS;
+    const revenueOrders = orders.filter(countsAsRevenue);
+    const revenueBetween = (from: number, to: number) => revenueOf(revenueOrders.filter((o) => inWindow(o.paidAt, from, to)));
+    // The previous period up to the same time of day, so an unfinished day is not compared with a full one
+    const previousOrders = orders.filter((o) => inWindow(o.createdAt, cutoffMs - windowMs, nowMs - windowMs + 1));
 
-    // 1. Revenue & orders (revenue counts paid orders only)
+    // 1. Revenue & orders
     const totalOrderCount = recentOrders.length;
-    const revenueVnd = revenueOf(recentOrders);
+    const revenueVnd = revenueBetween(cutoffMs, cutoffMs + windowMs);
     const activeCustomers = new Set(recentOrders.map((o) => o.userId).filter(Boolean)).size;
     const previousCustomers = new Set(previousOrders.map((o) => o.userId).filter(Boolean)).size;
 
@@ -258,11 +276,13 @@ export const dashboardApi = {
     const stepMs = windowMs / numPoints;
     for (let i = 0; i < numPoints; i++) {
       const windowStart = cutoffMs + i * stepMs;
+      if (windowStart > nowMs) break; // the rest of today has not happened yet
       const windowEnd = windowStart + stepMs;
-      const pointTime = new Date(windowEnd);
+      const pointTime = new Date(windowStart);
       const windowOrders = orders.filter((o) => inWindow(o.createdAt, windowStart, windowEnd));
-      const pointRevenue = revenueOf(windowOrders);
-      const paidCount = windowOrders.filter(isPaid).length;
+      const paidInWindow = revenueOrders.filter((o) => inWindow(o.paidAt, windowStart, windowEnd));
+      const pointRevenue = revenueOf(paidInWindow);
+      const paidCount = paidInWindow.length;
       revenueSeries.push({
         date: pointTime.getTime(),
         dateLabel: daysCutoff === 1
@@ -426,7 +446,7 @@ export const dashboardApi = {
 
       // Only orders carry dates on both windows here; other deltas are not known and stay 0.
       ordersDeltaPct: pctChange(totalOrderCount, previousOrders.length),
-      revenueDeltaPct: pctChange(revenueVnd, revenueOf(previousOrders)),
+      revenueDeltaPct: pctChange(revenueVnd, revenueBetween(cutoffMs - windowMs, nowMs - windowMs + 1)),
       customersDeltaPct: pctChange(activeCustomers, previousCustomers),
       modelsDeltaPct: 0,
       reconstructionDeltaPct: 0,
@@ -436,7 +456,7 @@ export const dashboardApi = {
       materialUsageDeltaPct: 0,
 
       ordersSparkline: sparkline(orders, (o) => o.createdAt, (b) => b.length),
-      revenueSparkline: sparkline(orders, (o) => o.createdAt, revenueOf),
+      revenueSparkline: sparkline(revenueOrders, (o) => o.paidAt, revenueOf),
       customersSparkline: sparkline(orders, (o) => o.createdAt, (b) => new Set(b.map((o) => o.userId)).size),
       modelsSparkline: sparkline(reconstructionJobs, (j) => j.updatedAt || j.createdAt, (b) => b.filter((j) => isDone(j.status)).length),
       printJobsSparkline: sparkline(printJobs, (pj) => pj.createdAt, (b) => b.length),
