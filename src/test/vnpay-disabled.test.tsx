@@ -3,12 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CartProvider } from '../features/cart/context/CartContext';
 import { CartPage } from '../features/cart/pages/CartPage';
 import { CheckoutPage } from '../features/orders/pages/CheckoutPage';
+import { CustomerOrderDetailPage } from '../features/orders/pages/CustomerOrderDetailPage';
 import { mountPage, setupDom, until } from './domHarness';
 
-const api = vi.hoisted(() => ({ getCart: vi.fn(), post: vi.fn() }));
+const api = vi.hoisted(() => ({ getCart: vi.fn(), post: vi.fn(), order: vi.fn() }));
 vi.mock('../features/payment/paymentOptions', () => ({ VNPAY_ENABLED: false, DEFAULT_PAYMENT_METHOD: 'CASH' }));
 vi.mock('../features/cart/api/cartApi', () => ({ cartApi: { getCart: api.getCart } }));
 vi.mock('../services/apiClient', () => ({ apiClient: { post: api.post }, BASE_URL: 'https://test.invalid' }));
+vi.mock('../features/orders/api/orderApi', () => ({ orderApi: { getById: api.order } }));
+vi.mock('../features/orders/api/paymentApi', () => ({ paymentApi: { getOrderPayments: async () => [] } }));
+vi.mock('../shared/realtime', () => ({ useEventSubscription() {} }));
 vi.mock('../features/auth/hooks/useAuth', () => ({ useAuth: () => ({
   user: { id: 'customer-1', role: 'ROLE_USER', fullName: 'Customer Test' }, isAuthenticated: true,
 }) }));
@@ -34,6 +38,22 @@ describe('shop without VNPAY', () => {
   it('cart does not promise VNPAY', async () => {
     mounted = await mountPage(<CartProvider><CartPage /></CartProvider>);
     await until(() => expect(mounted!.host.textContent).toContain('Móc khóa'));
+    expect(mounted.host.textContent).not.toContain('VNPAY');
+  });
+
+  it.each([
+    ['ACCEPTED', 'Chọn thanh toán khi nhận hàng'],
+    ['QUOTED', 'nút thanh toán sẽ khả dụng tại đây'],
+  ])('order detail with a %s quote does not mention VNPAY', async (feasibilityStatus, text) => {
+    api.order.mockResolvedValue({
+      id: 'order-1', orderCode: 'ORD-1', userId: 'customer-1', status: 'PENDING_PAYMENT', paymentStatus: 'PENDING',
+      totalPrice: 120000, totalAmount: 120000, subtotal: 120000, paidAmount: 0, remainingAmount: 120000, currency: 'VND',
+      scanId: 'scan-1', feasibilityStatus, customerAcceptedAt: feasibilityStatus === 'ACCEPTED' ? '2027-01-01T00:00:00Z' : undefined,
+      createdAt: '2027-01-01T00:00:00Z',
+      items: [{ id: 'i1', productName: 'Tượng', productNameSnapshot: 'Tượng', quantity: 1, unitPrice: 120000, subtotal: 120000 }],
+    });
+    mounted = await mountPage(<CustomerOrderDetailPage />);
+    await until(() => expect(mounted!.host.textContent).toContain(text));
     expect(mounted.host.textContent).not.toContain('VNPAY');
   });
 });

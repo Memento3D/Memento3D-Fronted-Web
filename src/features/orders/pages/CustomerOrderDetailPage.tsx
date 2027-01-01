@@ -60,6 +60,7 @@ import { isWorkshopOrder, hasPendingQuotation, hasAcceptedQuotation } from '../u
 import { useEventSubscription } from '../../../shared/realtime';
 import { modelReviewService } from '../../../services/modelReviewService';
 import { isPaidStatus } from '../utils/paymentStatus';
+import { DEFAULT_PAYMENT_METHOD, VNPAY_ENABLED } from '../../payment/paymentOptions';
 
 export const CustomerOrderDetailPage: React.FC = () => {
   const inDashboard = useDashboardShell();
@@ -472,12 +473,12 @@ export const CustomerOrderDetailPage: React.FC = () => {
 
             {isFeasibilityAccepted && !isPaid && (
               <Alert
-                message="Báo giá đã được chấp thuận — Sẵn sàng thanh toán VNPAY"
+                message={VNPAY_ENABLED ? 'Báo giá đã được chấp thuận — Sẵn sàng thanh toán VNPAY' : 'Báo giá đã được chấp thuận — Sẵn sàng xác nhận thanh toán'}
                 description={
                   <div>
                     <p style={{ margin: '4px 0 8px' }}>
                       Bạn đã đồng ý với phương án sản xuất và báo giá từ xưởng ({formatCurrency(totalAmount, order.currency || 'VND')}).
-                      Vui lòng thanh toán trực tuyến qua VNPAY để kích hoạt lệnh in 3D vào dây chuyền máy SLA.
+                      {VNPAY_ENABLED ? 'Vui lòng thanh toán trực tuyến qua VNPAY để kích hoạt lệnh in 3D vào dây chuyền máy SLA.' : 'Vui lòng xác nhận thanh toán tiền mặt khi nhận hàng (COD) để xưởng bắt đầu sản xuất.'}
                     </p>
                     <Button
                       type="primary"
@@ -490,7 +491,7 @@ export const CustomerOrderDetailPage: React.FC = () => {
                         borderRadius: 8,
                       }}
                     >
-                      Thanh toán VNPAY ngay
+                      {VNPAY_ENABLED ? 'Thanh toán VNPAY ngay' : 'Chọn thanh toán khi nhận hàng'}
                     </Button>
                   </div>
                 }
@@ -975,7 +976,7 @@ export const CustomerOrderDetailPage: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ color: 'var(--text-secondary)' }}>Phương thức:</span>
                   <Tag style={{ borderRadius: 6, background: 'var(--surface-container)', color: 'var(--primary)', border: '1px solid var(--border-default)', fontWeight: 600 }}>
-                    {order.paymentMethod || 'VNPAY'}
+                    {order.paymentMethod || DEFAULT_PAYMENT_METHOD}
                   </Tag>
                 </div>
 
@@ -1078,7 +1079,7 @@ export const CustomerOrderDetailPage: React.FC = () => {
                       boxShadow: 'none',
                     }}
                   >
-                    {isEligibleToPay ? 'Thanh toán đơn hàng qua VNPAY' : 'Chưa thể thanh toán'}
+                    {!isEligibleToPay ? 'Chưa thể thanh toán' : VNPAY_ENABLED ? 'Thanh toán đơn hàng qua VNPAY' : 'Thanh toán khi nhận hàng (COD)'}
                   </Button>
                 )}
 
@@ -1096,7 +1097,7 @@ export const CustomerOrderDetailPage: React.FC = () => {
                     description={
                       isFeasibilityPending
                         ? 'Nút thanh toán sẽ được mở sau khi xưởng hoàn tất thẩm định và gửi báo giá.'
-                        : 'Sau khi báo giá được duyệt và bạn chấp thuận, nút thanh toán VNPAY sẽ khả dụng tại đây.'
+                        : `Sau khi báo giá được duyệt và bạn chấp thuận, nút thanh toán${VNPAY_ENABLED ? ' VNPAY' : ''} sẽ khả dụng tại đây.`
                     }
                     style={{ marginTop: 8 }}
                   />
@@ -1104,7 +1105,7 @@ export const CustomerOrderDetailPage: React.FC = () => {
 
                 <div style={{ marginTop: 14, padding: '12px', background: 'var(--surface-container)', borderRadius: 'var(--radius-sm, 6px)', fontSize: '0.775rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center' }}>
                   <LockOutlined style={{ marginRight: 8, color: 'var(--primary)', fontSize: '1rem', flexShrink: 0 }} />
-                  <span>Giao dịch được bảo mật bởi chuẩn mã hóa VNPAY & Ngân hàng Nhà nước. Hỗ trợ khách hàng 24/7 qua hotline 1900-3D-MEMO.</span>
+                  <span>{VNPAY_ENABLED && 'Giao dịch được bảo mật bởi chuẩn mã hóa VNPAY & Ngân hàng Nhà nước. '}Hỗ trợ khách hàng 24/7 qua hotline 1900-3D-MEMO.</span>
                 </div>
               </div>
             </Card>

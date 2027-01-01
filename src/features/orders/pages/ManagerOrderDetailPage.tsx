@@ -61,6 +61,7 @@ import { getNextAllowedStatuses } from '../utils/orderStateMachine';
 import type { OrderStatus } from '../types/order.types';
 import type { PrintJob } from '../../printjob/types/printJob.types';
 import { isPaidStatus } from '../utils/paymentStatus';
+import { DEFAULT_PAYMENT_METHOD } from '../../payment/paymentOptions';
 
 export const ManagerOrderDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -830,7 +831,7 @@ export const ManagerOrderDetailPage: React.FC = () => {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Phương thức:</span>
                 <Tag style={{ borderRadius: 6, background: 'var(--surface-container)', color: 'var(--primary)', border: '1px solid var(--border-default)', fontWeight: 600 }}>
-                  {order.paymentMethod || 'VNPAY'}
+                  {order.paymentMethod || DEFAULT_PAYMENT_METHOD}
                 </Tag>
               </div>
 
