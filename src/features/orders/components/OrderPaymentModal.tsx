@@ -12,6 +12,7 @@ import { usePaymentStatus } from '../hooks/useOrderPayment';
 import { paymentApi } from '../api/paymentApi';
 import { formatCurrency } from '../utils/orderFormatters';
 import { isPaidStatus } from '../utils/paymentStatus';
+import { DEFAULT_PAYMENT_METHOD, VNPAY_ENABLED } from '../../payment/paymentOptions';
 
 interface OrderPaymentModalProps {
   order: OrderResponse | null;
@@ -27,7 +28,7 @@ export const OrderPaymentModal: React.FC<OrderPaymentModalProps> = ({
   onPaymentSuccess,
 }) => {
   const navigate = useNavigate();
-  const [method, setMethod] = useState<PaymentMethod>('VNPAY');
+  const [method, setMethod] = useState<PaymentMethod>(DEFAULT_PAYMENT_METHOD);
   const [activePayment, setActivePayment] = useState<PaymentResponse | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -144,6 +145,7 @@ export const OrderPaymentModal: React.FC<OrderPaymentModalProps> = ({
               style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 24 }}
             >
               {/* 1. VNPAY */}
+              {VNPAY_ENABLED && (
               <Radio
                 value="VNPAY"
                 style={{
@@ -165,6 +167,7 @@ export const OrderPaymentModal: React.FC<OrderPaymentModalProps> = ({
                   </span>
                 </div>
               </Radio>
+              )}
 
               {/* 2. Tiền mặt / COD */}
               <Radio

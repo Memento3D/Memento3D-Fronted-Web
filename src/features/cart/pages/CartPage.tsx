@@ -25,6 +25,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { formatCurrency } from '../../orders/utils/orderFormatters';
+import { VNPAY_ENABLED } from '../../payment/paymentOptions';
 
 const { Title, Text } = Typography;
 
@@ -347,7 +348,7 @@ export const CartPage: React.FC = () => {
                   }}
                 >
                   <CheckCircleOutlined style={{ color: 'var(--tertiary)' }} />
-                  <span>Hỗ trợ thanh toán bảo mật qua VNPAY (QR, ATM, Visa) và Tiền mặt khi nhận hàng (COD).</span>
+                  <span>{VNPAY_ENABLED ? 'Hỗ trợ thanh toán bảo mật qua VNPAY (QR, ATM, Visa) và Tiền mặt khi nhận hàng (COD).' : 'Thanh toán tiền mặt khi nhận hàng (COD).'}</span>
                 </div>
               </Card>
             </Col>

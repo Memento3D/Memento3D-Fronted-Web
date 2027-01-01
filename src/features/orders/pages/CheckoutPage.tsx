@@ -29,6 +29,7 @@ import { OrderPaymentModal } from '../components/OrderPaymentModal';
 import type { OrderResponse, PaymentMethod } from '../types/order.types';
 import { apiClient } from '../../../services/apiClient';
 import { paymentApi } from '../api/paymentApi';
+import { DEFAULT_PAYMENT_METHOD, VNPAY_ENABLED } from '../../payment/paymentOptions';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -39,7 +40,7 @@ export const CheckoutPage: React.FC = () => {
   const { cart, isLoading: isCartLoading, errorMessage: cartError, refreshCart } = useCart();
   const [form] = Form.useForm();
 
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('VNPAY');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(DEFAULT_PAYMENT_METHOD);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [createdOrder, setCreatedOrder] = useState<OrderResponse | null>(null);
   const [paymentModalOpen, setPaymentModalOpen] = useState<boolean>(false);
@@ -283,6 +284,7 @@ export const CheckoutPage: React.FC = () => {
                     style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}
                   >
                     {/* VNPAY */}
+                    {VNPAY_ENABLED && (
                     <Radio
                       value="VNPAY"
                       style={{
@@ -304,6 +306,7 @@ export const CheckoutPage: React.FC = () => {
                         </div>
                       </div>
                     </Radio>
+                    )}
 
                     {/* Cash / COD */}
                     <Radio

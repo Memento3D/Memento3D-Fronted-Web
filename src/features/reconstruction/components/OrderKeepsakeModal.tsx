@@ -21,6 +21,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { orderApi } from '../../orders/api/orderApi';
 import { formatCurrency } from '../../orders/utils/orderFormatters';
+import { DEFAULT_PAYMENT_METHOD, VNPAY_ENABLED } from '../../payment/paymentOptions';
 
 const { Text, Title } = Typography;
 
@@ -107,7 +108,7 @@ export const OrderKeepsakeModal: React.FC<OrderKeepsakeModalProps> = ({
         phone: values.phone,
         shippingAddress: values.shippingAddress,
         note: `[Kỷ vật 3D AI Scan] Đế: ${selectedBase} | Chữ khắc: ${values.engravingText || 'Không'} | Ghi chú thêm: ${values.note || 'Không'}`,
-        paymentMethod: 'VNPAY',
+        paymentMethod: DEFAULT_PAYMENT_METHOD,
         totalPrice: estimatedTotalPrice,
         customizationSnapshot: JSON.stringify(customizationData),
         fulfillmentType: 'PHYSICAL',
@@ -286,7 +287,7 @@ export const OrderKeepsakeModal: React.FC<OrderKeepsakeModalProps> = ({
           </div>
 
           <Tag color="cyan" style={{ padding: '6px 14px', borderRadius: 9999, fontWeight: 700 }}>
-            Thanh toán qua VNPAY sau khi duyệt
+            {VNPAY_ENABLED ? 'Thanh toán qua VNPAY sau khi duyệt' : 'Thanh toán khi nhận hàng (COD) sau khi duyệt'}
           </Tag>
         </div>
 
